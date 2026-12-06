@@ -102,6 +102,19 @@ local function itemCount(id)
 	return 0
 end
 
+-- A toy from the toy box: owned, and usable now (a toy tied to an event stops working when the event ends). Returns owned,
+-- usable.
+local function toyState(id)
+	if not PlayerHasToy then return false, false end
+	local ok, owned = pcall(PlayerHasToy, id)
+	if not (ok and owned) then return false, false end
+	if C_ToyBox and C_ToyBox.IsToyUsable then
+		local ok2, usable = pcall(C_ToyBox.IsToyUsable, id)
+		if ok2 and usable == false then return true, false end
+	end
+	return true, true
+end
+
 local function itemIcon(id)
 	if C_Item and C_Item.GetItemIconByID then
 		local ok, icon = pcall(C_Item.GetItemIconByID, id)
@@ -119,7 +132,10 @@ local function showTooltip(self)
 	local ok = false
 	if self.kind == "spell" and self.spellID and GameTooltip.SetSpellByID then
 		ok = pcall(GameTooltip.SetSpellByID, GameTooltip, self.spellID)
-	elseif self.kind == "item" and self.itemID and GameTooltip.SetItemByID then
+	elseif self.kind == "toy" and self.itemID and GameTooltip.SetToyByItemID then
+		ok = pcall(GameTooltip.SetToyByItemID, GameTooltip, self.itemID)
+	end
+	if not ok and (self.kind == "item" or self.kind == "toy") and self.itemID and GameTooltip.SetItemByID then
 		ok = pcall(GameTooltip.SetItemByID, GameTooltip, self.itemID)
 	end
 	if not ok then GameTooltip:SetText(self.label or "?") end
@@ -160,8 +176,8 @@ local function updateButtons()
 	if shardItem then shardText:SetText("Shards: " .. itemCount(shardItem)) end
 	for _, b in ipairs(buttons) do
 		if b:IsShown() then
-			if b.kind == "item" then
-				local n = itemCount(b.itemID)
+			if b.kind == "item" or b.kind == "toy" then
+				local n = b.kind == "item" and itemCount(b.itemID) or 0
 				b.count:SetText(n > 1 and n or "")
 				pcall(function()
 					local start, duration
@@ -266,13 +282,22 @@ local function rebuild()
 					end
 				end
 			end
-			-- Each item family is one button, for the best one you carry.
+			-- Each item family is one button, for the best one you carry (a toy: while you own it and can use it). A family
+			-- that goes on a weapon is shown only while a weapon is in that slot.
 			local function addItems()
 				for _, family in ipairs(row.items or {}) do
-					for _, id in ipairs(family.ids) do
-						if itemCount(id) > 0 then
-							entries[#entries + 1] = { kind = "item", name = family.label, itemID = id, icon = itemIcon(id), targetSlot = row.targetSlot }
-							break
+					local slot = family.targetSlot or row.targetSlot
+					if family.toy then
+						local _, usable = toyState(family.toy)
+						if usable then
+							entries[#entries + 1] = { kind = "toy", name = family.label, itemID = family.toy, icon = itemIcon(family.toy) }
+						end
+					elseif not (family.targetSlot and not weaponIn(family.targetSlot)) then
+						for _, id in ipairs(family.ids) do
+							if itemCount(id) > 0 then
+								entries[#entries + 1] = { kind = "item", name = family.label, itemID = id, icon = itemIcon(id), targetSlot = slot }
+								break
+							end
 						end
 					end
 				end
@@ -314,10 +339,18 @@ local function rebuild()
 				b:SetAttribute("type", "spell")
 				b:SetAttribute("spell", e.name)
 				b:SetAttribute("item", nil)
+				b:SetAttribute("toy", nil)
+			elseif e.kind == "toy" then
+				-- The game's own toy action (SecureTemplates: UseToy by item ID).
+				b:SetAttribute("type", "toy")
+				b:SetAttribute("toy", e.itemID)
+				b:SetAttribute("spell", nil)
+				b:SetAttribute("item", nil)
 			else
 				b:SetAttribute("type", "item")
 				b:SetAttribute("item", "item:" .. e.itemID)
 				b:SetAttribute("spell", nil)
+				b:SetAttribute("toy", nil)
 			end
 			-- A poison: after using it, the game's own button code puts it on the weapon in this slot.
 			b:SetAttribute("target-slot", e.targetSlot)
@@ -431,6 +464,7 @@ clearRelease = function()
 	keyBtn:SetAttribute("type", nil)
 	keyBtn:SetAttribute("spell", nil)
 	keyBtn:SetAttribute("item", nil)
+	keyBtn:SetAttribute("toy", nil)
 	keyBtn:SetAttribute("target-slot", nil)
 end
 
@@ -439,6 +473,7 @@ armRelease = function(b)
 	keyBtn:SetAttribute("type", b:GetAttribute("type"))
 	keyBtn:SetAttribute("spell", b:GetAttribute("spell"))
 	keyBtn:SetAttribute("item", b:GetAttribute("item"))
+	keyBtn:SetAttribute("toy", b:GetAttribute("toy"))
 	keyBtn:SetAttribute("target-slot", b:GetAttribute("target-slot"))
 end
 
@@ -477,6 +512,15 @@ local function report()
 		if b:IsShown() then shown = shown + 1 end
 	end
 	print("Downtime: " .. shown .. " buttons on the menu, mode " .. (DB.hold and "hold" or "toggle"))
+	-- Toys, as the game reports them (a toy is shown only while owned and usable).
+	for _, r in ipairs(ns.rows) do
+		for _, family in ipairs(r.row.items or {}) do
+			if family.toy then
+				local owned, usable = toyState(family.toy)
+				print("Downtime: toy " .. family.label .. " owned=" .. tostring(owned) .. ", usable=" .. tostring(usable))
+			end
+		end
+	end
 	if haveBook then print("Downtime: " .. table.concat(order, ", ")) end
 end
 
@@ -551,7 +595,7 @@ end)
 
 local events = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_LOGIN", "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-	"BAG_UPDATE_DELAYED", "SPELL_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN", "PLAYER_EQUIPMENT_CHANGED" }) do
+	"BAG_UPDATE_DELAYED", "SPELL_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN", "PLAYER_EQUIPMENT_CHANGED", "TOYS_UPDATED", "NEW_TOY_ADDED" }) do
 	pcall(events.RegisterEvent, events, e)
 end
 local pendingBags = false
@@ -568,11 +612,15 @@ events:SetScript("OnEvent", function(_, event, slot)
 			end)
 		end
 	elseif event == "PLAYER_EQUIPMENT_CHANGED" then
-		-- Only the weapon slots change what the menu shows (the poison rows), and only for a rogue.
-		if (slot == 16 or slot == 17) and ns.CLASS == "ROGUE" then
+		-- Only the weapon slots change what the menu shows (the rogue's poison rows, the warlock's wizard oil).
+		if slot == 16 or slot == 17 then
 			dirty = true
 			if menu:IsShown() and not InCombatLockdown() then rebuild() end
 		end
+	elseif event == "TOYS_UPDATED" or event == "NEW_TOY_ADDED" then
+		-- The toy box also sends this while you browse it, so the menu is only redrawn when it next opens (or now, if open).
+		dirty = true
+		if menu:IsShown() and not InCombatLockdown() then rebuild() end
 	elseif event == "PLAYER_REGEN_DISABLED" then
 		-- A fight starts: the game still lets an addon close the menu now, and then not until the fight is over. A spell
 		-- loaded for cast on release is let go too.

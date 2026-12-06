@@ -14,7 +14,7 @@ Your class's rows come first:
 
 | Class | Rows |
 |---|---|
-| Warlock | Demons, Buffs, Utility, Stones, Curses and banes, Control, and the healthstone and soulstone you carry (LockMenu's menu) |
+| Warlock | Demons, Buffs, Utility, Stones, Curses and banes, Control, and the healthstone and soulstone you carry (LockMenu's menu). Consumes: the food, drink, wizard oil, scrolls, flask, elixirs and bandages you carry, best first for a caster. Wizard oil goes on your main hand and shows only while you hold a main hand weapon. |
 | Rogue | Main hand and Off hand: each poison you carry, one click puts it on that hand. The off hand row shows while you hold an off-hand weapon. |
 | Paladin | Blessings, Greater blessings, Auras, Utility (redemption) |
 | Mage | Conjure (water, food, mana gems), Buffs, Teleports, Portals |
@@ -26,7 +26,7 @@ Your class's rows come first:
 
 Then the rows every character gets:
 
-- **Camp:** the campfire kit you carry (the best one), the camp objects you carry (Fish Bowl, Enchanted Lute, Camp Tent and the rest) and the Cozy Sleeping Bag.
+- **Camp:** the campfire kit you carry (the best one), the camp objects you carry (Fish Bowl, Enchanted Lute, Camp Tent and the rest), the Cozy Sleeping Bag and the Pouch of Violet Dust (a toy, shown while you own it and the game lets you use it).
 - **Hearths:** your Hearthstone, the engineering teleports, Astral Recall and Teleport: Moonglade.
 - **Professions:** opens each profession's window, plus Disenchant and Fishing.
 - **Extra:** spells you add by name in the options.

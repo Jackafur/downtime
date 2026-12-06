@@ -9,7 +9,9 @@ local _, ns = ...
 --   names       spells by exact name, in this order
 --   patterns    every spell in your spellbook whose name matches, in spellbook order
 --   exclude     spell names the patterns skip
---   items       item families: each one is a button for the best one you carry (ids from best to worst)
+--   items       item families: each one is a button for the best one you carry (ids from best to worst). A family with
+--               toy = <item id> instead is a toy from your toy box, shown while you own it and the game lets you use it.
+--               A family can have its own targetSlot (below), for a weapon oil.
 --   itemsFirst  the items come before the spells in the row
 --   targetSlot  a click uses the item on this equipment slot (16 main hand, 17 off hand), for rogue poisons; the row is only
 --               shown while a weapon is in that slot
@@ -76,6 +78,27 @@ ns.Data = {
 					items = {
 						{ label = "Healthstone", ids = { 22105, 22104, 22103, 19013, 19012, 9421, 19011, 19010, 5510, 19009, 19008, 5509, 19007, 19006, 5511, 19005, 19004, 5512 } },
 						{ label = "Soulstone", ids = { 22116, 16896, 16895, 16893, 16892, 5232 } },
+					},
+				},
+				{
+					label = "Consumes",
+					text = "Consumes you carry: spell damage food, drink, wizard oil, scrolls, elixirs, bandages",
+					-- A caster's picks, best first, from NoHitJerome's Forever consumables data (Nov 28). Forever's fish foods
+					-- give spell damage (Spotted Yellowtail +22), so they lead the food. One button per kind, as buffs of one
+					-- kind do not stack.
+					items = {
+						{ label = "Food", ids = { 13935, 13933, 6887, 13931, 274971, 21217, 21072, 5095 } }, -- Baked Salmon .. Rainbow Fin Albacore
+						{ label = "Drink", ids = { 8079, 8766, 287964, 8078, 1645, 8077, 1708, 3772, 1205, 2136, 1179, 2288, 159, 18005, 5350 } },
+						-- An oil goes on the main hand: the click uses it, then the game puts it on that weapon.
+						{ label = "Wizard Oil", ids = { 20749, 20750, 20746, 287979, 20744 }, targetSlot = 16 },
+						{ label = "Scroll of Intellect", ids = { 10308, 4419, 2290, 955 } },
+						{ label = "Scroll of Stamina", ids = { 10307, 4422, 1711, 1180 } },
+						{ label = "Flask", ids = { 13512 } }, -- Supreme Power
+						{ label = "Spell Damage Elixir", ids = { 13454, 9155, 250342, 247754 } }, -- Greater Arcane .. Minor Arcane
+						{ label = "Elixir of Shadow Power", ids = { 9264 } },
+						{ label = "Intellect Elixir", ids = { 9179, 13447, 250354, 250353, 3383 } }, -- Greater Intellect, Sages .. Wisdom
+						{ label = "Mana Regen Elixir", ids = { 250341, 20007, 250340, 250339 } }, -- the Mageblood elixirs
+						{ label = "Bandage", ids = { 232433, 14530, 14529, 8545, 8544, 6451, 6450, 3531, 3530, 2581, 1251 } },
 					},
 				},
 			},
@@ -175,6 +198,8 @@ ns.Data = {
 			names = { "Basic Campfire" },
 			items = {
 				{ label = "Campfire Kit", ids = { 279974, 279961, 279981 } }, -- Expert, Journeyman, Basic
+				-- The purple fire toy (the launch Twitch drop): works only during the Forever Launch Celebration.
+				{ label = "Pouch of Violet Dust", toy = 289439 },
 				-- WoW Forever's camp objects, one button each (a profession places its own).
 				{ label = "Camp Tent", ids = { 279978 } },
 				{ label = "Tanning Rack", ids = { 279941 } },
