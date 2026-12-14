@@ -74,10 +74,13 @@ ns.Data = {
 				},
 				{
 					label = "Use",
-					text = "The healthstone and soulstone you carry",
+					text = "The healthstone, soulstone, spellstone and firestone you carry",
 					items = {
 						{ label = "Healthstone", ids = { 22105, 22104, 22103, 19013, 19012, 9421, 19011, 19010, 5510, 19009, 19008, 5509, 19007, 19006, 5511, 19005, 19004, 5512 } },
 						{ label = "Soulstone", ids = { 22116, 16896, 16895, 16893, 16892, 5232 } },
+						-- Forever's Spellstone and Firestone are put on the main hand, beside a wizard oil.
+						{ label = "Spellstone", ids = { 13603, 13602, 5522 }, targetSlot = 16 },
+						{ label = "Firestone", ids = { 13701, 13700, 13699, 1254 }, targetSlot = 16 },
 					},
 				},
 				{

@@ -12,11 +12,13 @@ local buttons, labels = {}, {}
 local shardText
 local holdToken = 0
 local keyBtn, armRelease, clearRelease -- the key's secure button and the two functions that load a spell onto it (see below)
+local wrapButton -- hands a menu button to the game's secure code (see "In a fight")
+local secureOn = false -- the key opens the menu in a fight too (see "In a fight")
 local closeAfterFight, toldInFight = false, false
 
--- The menu holds secure buttons, so the game counts it as a protected frame: in a fight no addon may show, hide or move it.
--- Downtime is for between fights, so it never tries: in a fight the key does not open the menu, the menu closes as a fight
--- starts (the game still allows that then), and a close asked for in a fight waits for the fight's end.
+-- The menu holds secure buttons, so the game counts it as a protected frame: in a fight no addon's own code may show, hide or
+-- move it. Only the game's secure code may, which is how the key opens it in a fight (see "In a fight"). This function is the
+-- addon's own code: in a fight it does nothing, and a close asked for then waits for the fight's end.
 local function closeMenu()
 	if not (menu and menu:IsShown()) then return end
 	if InCombatLockdown() then
@@ -167,8 +169,9 @@ local function newButton(index)
 		GameTooltip:Hide()
 		if clearRelease then clearRelease() end
 	end)
-	-- After a cast the menu closes, if that is switched on (in a fight: after it, see closeMenu).
-	b:SetScript("PostClick", function() if DB.close then closeMenu() end end)
+	-- After a cast the menu closes, if that is switched on (with secureOn the secure code closes it, in a fight too).
+	b:SetScript("PostClick", function() if DB.close and not secureOn then closeMenu() end end)
+	if wrapButton then wrapButton(b, index) end
 	return b
 end
 
@@ -425,7 +428,7 @@ local function open()
 	if InCombatLockdown() then
 		if not toldInFight then
 			toldInFight = true
-			print("Downtime: the menu opens after the fight")
+			print(secureOn and "Downtime: in a fight only the key opens and closes the menu" or "Downtime: the menu opens after the fight")
 		end
 		return
 	end
@@ -442,19 +445,20 @@ local function open()
 	menu:Show()
 end
 
+-- /downtime. In a fight with secureOn only the key works (open() says so), so a close is not left waiting for the fight's end.
 function Downtime_Toggle()
 	if not menu then return end
-	if menu:IsShown() then closeMenu() else open() end
+	if menu:IsShown() and not (secureOn and InCombatLockdown()) then closeMenu() else open() end
 end
 
 -- The key is a secure button that the key binding clicks when the key goes down and again when it comes up. In toggle mode
 -- only the press counts. In hold mode the press opens the menu and the release closes it. If a release is ever missed (the
 -- game window lost focus), the menu closes by itself after 90 seconds.
 --
--- Cast on release: while the menu is open, pointing at a spell copies that spell onto this button's attributes, and the
--- release click then casts it through the game's own secure code. (An addon cannot cast by itself, and the snippets other
--- addons use for this do not work in this client.) The attributes of a secure button can only be changed out of combat, and
--- they are cleared as a fight starts, so a release in a fight casts nothing.
+-- Cast on release: the spell the mouse is on as the key comes up is copied onto this button's attributes, and the release click
+-- then casts it through the game's own secure code (an addon cannot cast by itself). With secureOn the secure code copies it
+-- at the release, in a fight too. Without, the addon's own code copies it while the mouse points at a spell, out of a fight
+-- only (a secure button's attributes change only then), and lets it go as a fight starts.
 keyBtn = CreateFrame("Button", "DowntimeKey", UIParent, "SecureActionButtonTemplate")
 keyBtn:RegisterForClicks("AnyDown", "AnyUp")
 keyBtn:SetAttribute("useOnKeyDown", false) -- a spell loaded on it is cast when the key comes up
@@ -469,7 +473,7 @@ clearRelease = function()
 end
 
 armRelease = function(b)
-	if not (DB.hold and DB.release) or InCombatLockdown() then return end
+	if secureOn or not (DB.hold and DB.release) or InCombatLockdown() then return end
 	keyBtn:SetAttribute("type", b:GetAttribute("type"))
 	keyBtn:SetAttribute("spell", b:GetAttribute("spell"))
 	keyBtn:SetAttribute("item", b:GetAttribute("item"))
@@ -478,17 +482,28 @@ armRelease = function(b)
 end
 
 keyBtn:SetScript("PreClick", function(_, _, down)
+	if DB.hold and down then
+		holdToken = holdToken + 1
+		local token = holdToken
+		if C_Timer and C_Timer.After then
+			C_Timer.After(90, function()
+				if holdToken == token then closeMenu() end
+			end)
+		end
+	end
+	if secureOn then
+		-- The secure code shows and hides the menu (it runs just after this), so a close left waiting for the fight's end is
+		-- dropped. Out of a fight the menu is brought up to date first.
+		if down then
+			closeAfterFight = false
+			if not menu:IsShown() and not InCombatLockdown() and dirty then rebuild() end
+		end
+		return
+	end
 	if DB.hold then
 		if down then
-			holdToken = holdToken + 1
 			clearRelease()
 			if not menu:IsShown() then open() end
-			local token = holdToken
-			if C_Timer and C_Timer.After then
-				C_Timer.After(90, function()
-					if holdToken == token then closeMenu() end
-				end)
-			end
 		end
 	elseif down then
 		Downtime_Toggle()
@@ -498,10 +513,134 @@ end)
 keyBtn:SetScript("PostClick", function(_, _, down)
 	if DB.hold and not down then
 		holdToken = holdToken + 1
-		closeMenu()
-		clearRelease()
+		if not secureOn then
+			closeMenu()
+			clearRelease()
+		end
 	end
 end)
+
+-- In a fight. Only the game's secure code may show, hide or move the menu in a fight, so Downtime hands the game small pieces
+-- of code (snippets, the text below) that it runs on the key's clicks: they open and close the menu (in and out of a fight
+-- alike), pick the spell for cast on release, close the menu after a cast, and let Esc close it (while the menu is shown, Esc
+-- clicks DowntimeClose). In a fight the menu shows what it held as the fight began: its buttons change only between fights.
+-- The client of September 2026 could not run snippets at all (the October patch fixed it), so Downtime first tries one; if it
+-- fails, the menu opens between fights only, as with the setting switched off.
+local header = CreateFrame("Frame", "DowntimeSecure", UIParent, "SecureHandlerBaseTemplate")
+local closeBtn = CreateFrame("Button", "DowntimeClose", UIParent, "SecureActionButtonTemplate")
+closeBtn:RegisterForClicks("AnyDown")
+local secureReady, secureFailed, pendingSync = false, false, false
+
+-- The key: "self" is DowntimeKey, "owner" is DowntimeSecure (the settings and the menu are on it). Its own attributes are
+-- cleared first, so the key itself never casts, only a spell picked on release.
+local KEY_PRE = [[
+	if not owner:GetAttribute("on") then return end
+	local menu = owner:GetFrameRef("menu")
+	self:SetAttribute("type", nil)
+	self:SetAttribute("spell", nil)
+	self:SetAttribute("item", nil)
+	self:SetAttribute("toy", nil)
+	self:SetAttribute("target-slot", nil)
+	local open = false
+	if owner:GetAttribute("hold") then
+		if not down then
+			if owner:GetAttribute("release") and menu:IsShown() then
+				for i = 1, owner:GetAttribute("count") or 0 do
+					local b = owner:GetFrameRef("button" .. i)
+					if b and b:IsVisible() and b:IsUnderMouse() then
+						self:SetAttribute("type", b:GetAttribute("type"))
+						self:SetAttribute("spell", b:GetAttribute("spell"))
+						self:SetAttribute("item", b:GetAttribute("item"))
+						self:SetAttribute("toy", b:GetAttribute("toy"))
+						self:SetAttribute("target-slot", b:GetAttribute("target-slot"))
+						break
+					end
+				end
+			end
+			return nil, "close"
+		end
+		open = not menu:IsShown()
+	elseif down then
+		if menu:IsShown() then menu:Hide() else open = true end
+	end
+	if open then
+		menu:ClearAllPoints()
+		if owner:GetAttribute("cursor") then
+			menu:SetPoint("CENTER", "$cursor", "BOTTOMLEFT", 0, 0)
+		else
+			menu:SetPoint("CENTER", "$screen", "CENTER", 0, -80)
+		end
+		menu:Show()
+	end
+]]
+-- After the release has cast: let the spell go and close the menu.
+local KEY_POST = [[
+	self:SetAttribute("type", nil)
+	self:SetAttribute("spell", nil)
+	self:SetAttribute("item", nil)
+	self:SetAttribute("toy", nil)
+	self:SetAttribute("target-slot", nil)
+	owner:GetFrameRef("menu"):Hide()
+]]
+-- A menu button: after its cast, close the menu (when that is switched on).
+local BUTTON_PRE = [[
+	if owner:GetAttribute("on") and owner:GetAttribute("close") then return nil, true end
+]]
+local BUTTON_POST = [[ owner:GetFrameRef("menu"):Hide() ]]
+-- Esc closes the menu: while it is shown, Esc clicks DowntimeClose instead of what it normally does.
+local MENU_SHOW = [[
+	if owner:GetAttribute("on") then owner:SetBindingClick(true, "ESCAPE", "DowntimeClose") end
+]]
+local MENU_HIDE = [[ owner:ClearBindings() ]]
+local CLOSE = [[
+	owner:GetFrameRef("menu"):Hide()
+	return false
+]]
+
+-- The settings the snippets read, copied onto DowntimeSecure. Its attributes change only out of a fight, so a setting changed
+-- in one counts from the fight's end.
+local function syncSecure()
+	if InCombatLockdown() then
+		pendingSync = true
+		return
+	end
+	pendingSync = false
+	secureOn = (secureReady and DB.fight) and true or false
+	header:SetAttribute("on", secureOn)
+	header:SetAttribute("hold", DB.hold and true or false)
+	header:SetAttribute("release", (DB.hold and DB.release) and true or false)
+	header:SetAttribute("close", DB.close and true or false)
+	header:SetAttribute("cursor", DB.cursor and true or false)
+end
+
+wrapButton = function(b, index)
+	if not secureReady then return end
+	header:SetFrameRef("button" .. index, b)
+	header:WrapScript(b, "OnClick", BUTTON_PRE, BUTTON_POST)
+	header:SetAttribute("count", index)
+end
+
+-- Out of a fight only (at login, or after the fight a reload happened in).
+local function setupSecure()
+	if secureReady or secureFailed or InCombatLockdown() then return end
+	header:SetAttribute("snippet-test", nil)
+	local ran = pcall(header.Execute, header, [[ self:SetAttribute("snippet-test", true) ]])
+	local ok = ran and header:GetAttribute("snippet-test") == true and pcall(function()
+		header:SetFrameRef("menu", menu)
+		header:WrapScript(keyBtn, "OnClick", KEY_PRE, KEY_POST)
+		header:WrapScript(closeBtn, "OnClick", CLOSE)
+		header:WrapScript(menu, "OnShow", MENU_SHOW)
+		header:WrapScript(menu, "OnHide", MENU_HIDE)
+	end)
+	if not ok then
+		secureFailed = true
+		if DB.fight then print("Downtime: this game version can't open the menu in a fight, so it opens between fights only") end
+		return
+	end
+	secureReady = true
+	for i, b in ipairs(buttons) do wrapButton(b, i) end
+	syncSecure()
+end
 
 local function report()
 	local _, order, haveBook = scanSpellbook()
@@ -511,7 +650,8 @@ local function report()
 	for _, b in ipairs(buttons) do
 		if b:IsShown() then shown = shown + 1 end
 	end
-	print("Downtime: " .. shown .. " buttons on the menu, mode " .. (DB.hold and "hold" or "toggle"))
+	print("Downtime: " .. shown .. " buttons on the menu, mode " .. (DB.hold and "hold" or "toggle") .. ", in a fight: "
+		.. (secureOn and "opens" or secureFailed and "can't (the game ran no snippet)" or "between fights only (options)"))
 	-- Toys, as the game reports them (a toy is shown only while owned and usable).
 	for _, r in ipairs(ns.rows) do
 		for _, family in ipairs(r.row.items or {}) do
@@ -529,12 +669,13 @@ createMenu()
 ns.OnChange(function(key)
 	if key == "bg" or key == "alpha" then
 		applyLook()
-	elseif key == "hold" or key == "close" or key == "cursor" or key == "release" then
-		return
+	elseif key == "hold" or key == "close" or key == "cursor" or key == "release" or key == "fight" then
+		syncSecure()
 	else
 		dirty = true
 		if not InCombatLockdown() then rebuild() end
 		applyLook()
+		syncSecure()
 	end
 end)
 ns.Rebuild = function() dirty = true rebuild() end
@@ -622,19 +763,27 @@ events:SetScript("OnEvent", function(_, event, slot)
 		dirty = true
 		if menu:IsShown() and not InCombatLockdown() then rebuild() end
 	elseif event == "PLAYER_REGEN_DISABLED" then
-		-- A fight starts: the game still lets an addon close the menu now, and then not until the fight is over. A spell
-		-- loaded for cast on release is let go too.
-		holdToken = holdToken + 1
-		clearRelease()
-		closeMenu()
+		-- A fight starts. The game still lets the addon's own code change the menu now, and then not until the fight is over.
+		if secureOn then
+			-- The menu stays as it is, open or not; buttons for what changed while it was closed (bags) are made now.
+			if dirty then rebuild() end
+		else
+			-- Between fights only: the menu closes and a spell loaded for cast on release is let go.
+			holdToken = holdToken + 1
+			clearRelease()
+			closeMenu()
+		end
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		toldInFight = false
+		setupSecure()
+		if pendingSync then syncSecure() end
 		if closeAfterFight then
 			closeAfterFight = false
 			closeMenu()
 		end
 		if dirty then rebuild() end
 	else
+		if event == "PLAYER_LOGIN" then setupSecure() end
 		dirty = true
 		if not InCombatLockdown() then rebuild() end
 	end

@@ -14,7 +14,7 @@ Your class's rows come first:
 
 | Class | Rows |
 |---|---|
-| Warlock | Demons, Buffs, Utility, Stones, Curses and banes, Control, and the healthstone and soulstone you carry (LockMenu's menu). Consumes: the food, drink, wizard oil, scrolls, flask, elixirs and bandages you carry, best first for a caster. Wizard oil goes on your main hand and shows only while you hold a main hand weapon. |
+| Warlock | Demons, Buffs, Utility, Stones, Curses and banes, Control, and the healthstone, soulstone, spellstone and firestone you carry (the last two go on your main hand). Consumes: the food, drink, wizard oil, scrolls, flask, elixirs and bandages you carry, best first for a caster. Wizard oil goes on your main hand and shows only while you hold a main hand weapon. |
 | Rogue | Main hand and Off hand: each poison you carry, one click puts it on that hand. The off hand row shows while you hold an off-hand weapon. |
 | Paladin | Blessings, Greater blessings, Auras, Utility (redemption) |
 | Mage | Conjure (water, food, mana gems), Buffs, Teleports, Portals |
@@ -48,6 +48,7 @@ Type `/downtime options`.
 - **Hold to show:** the menu opens while you hold the key and closes when you let go, instead of toggling.
 - **Cast on release:** with hold to show, letting go casts the spell the mouse is pointing at.
 - **Close after casting**, and whether it **opens at the mouse** or near the middle of the screen.
+- **Open in a fight too** (on at first): the key opens the menu in a fight as well, for a demon that died or a healthstone. Switched off, the menu is for between fights only and closes when a fight starts.
 - **Which rows show:** your class's rows, then the rows every character gets. The warlock's Curses and Control rows and the paladin's Auras start switched off.
 - **Button size, background opacity and menu opacity.**
 - **Extra spells:** exact spell names, separated by commas, that appear in an Extra row.
@@ -69,7 +70,8 @@ Edit `Data.lua`. Each class has its rows. Spells are matched by name against you
 
 ## Limits
 
-- The menu is for between fights. It does not open in a fight, and an open menu closes when a fight starts, because the game does not let an addon show or hide a menu of spell buttons in a fight.
+- In a fight the menu shows what it held as the fight began. The game lets an addon change a menu of spell buttons only between fights, so something you get in a fight (a healthstone you just made, a new spell) shows up after it. Only the key opens the menu in a fight, not `/downtime`.
+- If the game ever stops running the secure code that opens the menu in a fight (it did once, before October 2026), Downtime says so in chat at login and opens between fights only.
 - It is early. It was built with AI assistance (Claude Code) and tested in game by the author on one setup, so expect rough edges. Bug reports are welcome under Issues.
 
 ## Credits

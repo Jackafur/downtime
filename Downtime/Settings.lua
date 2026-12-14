@@ -18,7 +18,8 @@ addRow({ label = "Extra", text = "Extra spells (from the box below)", extra = tr
 
 local DEFAULTS = {
 	hold = false,     -- false: the key toggles the menu. true: hold to show, release to hide.
-	release = false,  -- with hold: on release, cast the spell the mouse is on (out of combat)
+	release = false,  -- with hold: on release, cast the spell the mouse is on
+	fight = true,     -- the key opens the menu in a fight too (as it was when the fight began). false: between fights only
 	close = true,     -- close the menu after casting
 	cursor = true,    -- open at the mouse (otherwise near the middle of the screen)
 	size = 36,        -- button size

@@ -90,15 +90,17 @@ local function build()
 	heading(-40, "The key")
 	check(-62, "Hold the key to show the menu, and release it to hide it (otherwise the key opens and closes it)",
 		function() return DB.hold end, function(v) ns.Set("hold", v) end)
-	check(-98, "With hold: on release, cast the spell the mouse is on (out of combat only)",
+	check(-98, "With hold: on release, cast the spell the mouse is on",
 		function() return DB.release end, function(v) ns.Set("release", v) end)
 	check(-134, "Close the menu after casting a spell", function() return DB.close end, function(v) ns.Set("close", v) end)
 	check(-160, "Open the menu at the mouse (otherwise near the middle of the screen)",
 		function() return DB.cursor end, function(v) ns.Set("cursor", v) end)
+	check(-186, "Open in a fight too (the menu shows what it held as the fight began)",
+		function() return DB.fight end, function(v) ns.Set("fight", v) end)
 
 	-- This character's class rows first, then the rows everyone gets (the same switches on every character).
-	heading(-202, "What the menu shows")
-	local y = -224
+	heading(-228, "What the menu shows")
+	local y = -250
 	for i, row in ipairs(ns.rows) do
 		if i > 1 and ns.rows[i - 1].class and not row.class then
 			local fs = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
